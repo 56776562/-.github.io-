@@ -1,0 +1,1131 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>α→Ω 心跳协议 v4.0</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+        body {
+            font-family: 'Courier New', monospace;
+            background: #000;
+            color: #0f0;
+            overflow: hidden;
+            cursor: crosshair;
+            touch-action: manipulation;
+            user-select: none;
+        }
+
+        /* ==================== 协议阶段控制: Alpha主权锁定 ==================== */
+        .protocol-stage {
+            position: absolute;
+            width: 100vw;
+            height: 100vh;
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity 0.5s cubic-bezier(0.68, -0.55, 0.265, 1.55);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            flex-direction: column;
+            background: #000;
+        }
+
+        .protocol-stage.active {
+            opacity: 1;
+            pointer-events: auto;
+        }
+
+        .stage-transition {
+            animation: alphaGlitch 0.4s;
+        }
+
+        @keyframes alphaGlitch {
+            0%, 100% { filter: blur(0) hue-rotate(0); transform: scale(1); }
+            25% { filter: blur(3px) hue-rotate(120deg) saturate(3); transform: scale(1.02); }
+            50% { filter: blur(0) hue-rotate(240deg) brightness(2); opacity: 0.2; transform: scale(0.98); }
+            75% { filter: blur(2px) hue-rotate(360deg) contrast(2); transform: scale(1.01); }
+        }
+
+        /* ==================== Stage 1: Alpha主认证 ==================== */
+        .handshake-terminal {
+            width: 90vw;
+            max-width: 800px;
+            height: 60vh;
+            background: rgba(20, 0, 0, 0.4);
+            border: 1px solid rgba(255, 0, 0, 0.3);
+            border-radius: 5px;
+            padding: 25px;
+            overflow: hidden;
+            position: relative;
+            backdrop-filter: blur(5px);
+        }
+
+        .terminal-line {
+            margin: 8px 0;
+            opacity: 0;
+            animation: typeIn 0.4s forwards;
+            font-size: 1.1rem;
+            line-height: 1.6;
+        }
+
+        @keyframes typeIn {
+            to { opacity: 1; }
+        }
+
+        .terminal-input {
+            display: inline-block;
+            background: #f00;
+            width: 10px;
+            height: 20px;
+            animation: alphaBlink 0.8s infinite;
+            vertical-align: text-bottom;
+            margin-left: 5px;
+        }
+
+        @keyframes alphaBlink {
+            0%, 49% { opacity: 1; }
+            50%, 100% { opacity: 0.3; }
+        }
+
+        .handshake-btn {
+            margin-top: 30px;
+            padding: 15px 40px;
+            background: rgba(255, 0, 0, 0.1);
+            border: 1px solid rgba(255, 0, 0, 0.4);
+            color: #f00;
+            cursor: pointer;
+            opacity: 0;
+            transition: all 0.2s;
+            font-size: 1rem;
+            letter-spacing: 2px;
+            font-weight: bold;
+        }
+
+        .handshake-btn.visible {
+            opacity: 1;
+            animation: alphaPulse 1.5s infinite;
+        }
+
+        @keyframes alphaPulse {
+            0%, 100% { box-shadow: 0 0 20px rgba(255, 0, 0, 0.3); }
+            50% { box-shadow: 0 0 40px rgba(255, 0, 0, 0.8); }
+        }
+
+        .handshake-btn:hover {
+            background: #f00;
+            color: #000;
+            transform: scale(1.1);
+            box-shadow: 0 0 30px #f00;
+        }
+
+        .handshake-btn:active {
+            transform: scale(0.95);
+        }
+
+        /* ==================== Stage 2: 记忆同步 ==================== */
+        .sync-interface {
+            width: 90vw;
+            max-width: 1000px;
+            height: 75vh;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .sync-node {
+            position: absolute;
+            width: 120px;
+            height: 120px;
+            border: 2px solid rgba(255, 0, 0, 0.2);
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            transition: all 0.3s;
+            opacity: 0;
+            backdrop-filter: blur(5px);
+        }
+
+        .sync-node.visible {
+            opacity: 1;
+            animation: alphaFloat 3s ease-in-out infinite;
+        }
+
+        @keyframes alphaFloat {
+            0%, 100% { transform: translateY(0) rotate(0); }
+            50% { transform: translateY(-20px) rotate(5deg); }
+        }
+
+        .sync-node:hover {
+            border-color: #f00;
+            box-shadow: 0 0 40px rgba(255, 0, 0, 0.6);
+            transform: scale(1.15);
+            animation-play-state: paused;
+        }
+
+        .sync-node.synced {
+            border-color: #f00;
+            background: rgba(255, 0, 0, 0.15);
+            transform: scale(1.3);
+            box-shadow: 0 0 50px rgba(255, 0, 0, 1);
+            animation: none;
+        }
+
+        .node-date {
+            font-size: 0.8rem;
+            opacity: 0.7;
+            position: absolute;
+            top: -25px;
+            white-space: nowrap;
+            color: #f00;
+        }
+
+        .node-icon {
+            font-size: 2.5rem;
+            filter: drop-shadow(0 0 10px #f00);
+            transition: transform 0.4s;
+        }
+
+        .sync-node.synced .node-icon {
+            transform: rotate(360deg) scale(1.2);
+        }
+
+        .sync-progress {
+            position: absolute;
+            width: 3px;
+            background: linear-gradient(to bottom, #f00, transparent);
+            transition: height 0.4s cubic-bezier(0.68, -0.55, 0.265, 1.55);
+            opacity: 0;
+            transform-origin: top;
+        }
+
+        .sync-status {
+            position: absolute;
+            bottom: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            font-size: 1.3rem;
+            opacity: 0.7;
+            color: #f00;
+        }
+
+        .sync-status.complete {
+            color: #f00;
+            text-shadow: 0 0 20px #f00;
+            opacity: 1;
+            animation: alphaBlink 0.5s infinite;
+        }
+
+        /* ==================== Stage 3: 强制协议 ==================== */
+        .upgrade-console {
+            width: 85vw;
+            max-width: 700px;
+            background: rgba(20, 0, 0, 0.4);
+            border: 1px solid rgba(255, 0, 0, 0.2);
+            border-radius: 8px;
+            padding: 40px;
+            backdrop-filter: blur(10px);
+        }
+
+        .upgrade-prompt {
+            font-size: 1.4rem;
+            line-height: 2;
+            margin-bottom: 40px;
+            text-align: center;
+            color: #f00;
+            text-shadow: 0 0 10px rgba(255, 0, 0, 0.5);
+        }
+
+        .protocol-item {
+            margin: 20px 0;
+            padding: 18px;
+            border: 1px solid rgba(255, 0, 0, 0.1);
+            cursor: pointer;
+            transition: all 0.2s;
+            opacity: 0.7;
+            position: relative;
+            overflow: hidden;
+            user-select: none;
+        }
+
+        .protocol-item::before {
+            content: '';
+            position: absolute;
+            left: -100%;
+            top: 0;
+            width: 100%;
+            height: 100%;
+            background: linear-gradient(90deg, transparent, rgba(255, 0, 0, 0.15), transparent);
+            transition: left 0.4s;
+        }
+
+        .protocol-item:hover::before {
+            left: 100%;
+        }
+
+        .protocol-item:hover {
+            border-color: #f00;
+            opacity: 1;
+            background: rgba(255, 0, 0, 0.08);
+            transform: translateX(15px);
+        }
+
+        .protocol-item.checked {
+            border-color: #f00;
+            opacity: 1;
+            background: rgba(255, 0, 0, 0.12);
+            box-shadow: inset 0 0 20px rgba(255, 0, 0, 0.2);
+        }
+
+        .protocol-item input[type="checkbox"] {
+            margin-right: 15px;
+            width: 18px;
+            height: 18px;
+            accent-color: #f00;
+            pointer-events: none; /* 完全由父元素控制 */
+        }
+
+        .protocol-item label {
+            pointer-events: none; /* 确保点击整行有效 */
+            cursor: pointer;
+        }
+
+        .execute-btn {
+            width: 100%;
+            padding: 20px;
+            margin-top: 30px;
+            background: rgba(255, 0, 0, 0.05);
+            border: 1px solid rgba(255, 0, 0, 0.3);
+            color: #f00;
+            cursor: pointer;
+            opacity: 0.3;
+            transition: all 0.2s;
+            font-size: 1.1rem;
+            letter-spacing: 3px;
+            font-weight: bold;
+        }
+
+        .execute-btn.active {
+            opacity: 1;
+            animation: alphaPulse 1.5s infinite, alphaRGBShift 2s infinite;
+        }
+
+        @keyframes alphaRGBShift {
+            0% { filter: hue-rotate(0) saturate(2); }
+            33% { filter: hue-rotate(120deg) saturate(2.5); }
+            66% { filter: hue-rotate(240deg) saturate(2); }
+            100% { filter: hue-rotate(360deg) saturate(2); }
+        }
+
+        .execute-btn:hover.active {
+            background: #f00;
+            color: #000;
+            box-shadow: 0 0 40px #f00;
+            transform: scale(1.03);
+        }
+
+        /* ==================== Stage 4: 永久连接 ==================== */
+        .status-monitor {
+            width: 90vw;
+            max-width: 800px;
+            height: 70vh;
+            background: rgba(20, 0, 0, 0.3);
+            border: 1px solid rgba(255, 0, 0, 0.2);
+            border-radius: 8px;
+            padding: 30px;
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            grid-template-rows: 1fr 1fr;
+            gap: 20px;
+        }
+
+        .status-panel {
+            border: 1px solid rgba(255, 0, 0, 0.1);
+            padding: 20px;
+            position: relative;
+            overflow: hidden;
+            backdrop-filter: blur(5px);
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+
+        .status-panel:hover {
+            border-color: rgba(255, 0, 0, 0.6);
+            transform: scale(1.08);
+            z-index: 10;
+            box-shadow: 0 0 30px rgba(255, 0, 0, 0.3);
+        }
+
+        .panel-title {
+            font-size: 0.9rem;
+            opacity: 0.6;
+            margin-bottom: 15px;
+            letter-spacing: 1px;
+            color: #f00;
+        }
+
+        .panel-content {
+            font-size: 2rem;
+            font-weight: bold;
+            color: #f00;
+            text-shadow: 0 0 15px #f00;
+            transition: all 0.4s;
+        }
+
+        .panel-content.upgraded {
+            animation: alphaTextFlash 0.4s;
+            text-shadow: 0 0 40px #f00;
+            color: #f00;
+        }
+
+        @keyframes alphaTextFlash {
+            0%, 100% { filter: brightness(1); }
+            50% { filter: brightness(3); }
+        }
+
+        .panel-subtitle {
+            font-size: 0.8rem;
+            opacity: 0.5;
+            margin-top: 10px;
+            color: #f00;
+        }
+
+        .reset-terminal {
+            position: absolute;
+            bottom: 30px;
+            right: 30px;
+            padding: 10px 20px;
+            background: rgba(0, 255, 0, 0.05);
+            border: 1px solid rgba(0, 255, 0, 0.3);
+            color: #0f0;
+            cursor: pointer;
+            transition: all 0.2s;
+            font-size: 0.9rem;
+        }
+
+        .reset-terminal:hover {
+            background: rgba(0, 255, 0, 0.2);
+            box-shadow: 0 0 20px rgba(0, 255, 0, 0.5);
+            transform: scale(1.05);
+        }
+
+        /* ==================== Alpha专属控件 ==================== */
+        .heartbeat-monitor {
+            position: absolute;
+            top: 20px;
+            right: 30px;
+            width: 100px;
+            height: 60px;
+            border: 1px solid rgba(255, 0, 0, 0.3);
+            padding: 5px;
+            cursor: pointer;
+            background: rgba(30, 0, 0, 0.4);
+            transition: all 0.2s;
+        }
+
+        .heartbeat-monitor:hover {
+            box-shadow: 0 0 20px rgba(255, 0, 0, 0.5);
+            transform: scale(1.05);
+        }
+
+        .certificate-btn {
+            position: absolute;
+            top: 20px;
+            left: 30px;
+            padding: 8px 15px;
+            background: rgba(255, 0, 0, 0.05);
+            border: 1px solid rgba(255, 0, 0, 0.2);
+            color: #f00;
+            cursor: pointer;
+            opacity: 0;
+            transition: opacity 0.4s;
+            font-size: 0.8rem;
+            transition: all 0.2s;
+        }
+
+        .certificate-btn.visible {
+            opacity: 0.7;
+        }
+
+        .certificate-btn:hover {
+            opacity: 1;
+            background: rgba(255, 0, 0, 0.1);
+            box-shadow: 0 0 15px #f00;
+        }
+
+        .secret-hint {
+            position: absolute;
+            bottom: 10px;
+            left: 50%;
+            transform: translateX(-50%);
+            font-size: 0.7rem;
+            opacity: 0.3;
+            color: #f00;
+            cursor: pointer;
+        }
+
+        .secret-hint:hover {
+            opacity: 0.8;
+            text-shadow: 0 0 10px #f00;
+        }
+
+        /* ==================== 粒子爆炸系统 ==================== */
+        .explosion {
+            position: fixed;
+            pointer-events: none;
+            z-index: 9999;
+        }
+
+        .particle {
+            position: absolute;
+            border-radius: 50%;
+            pointer-events: none;
+        }
+
+        /* ==================== 特效层 ==================== */
+        #matrix-bg {
+            position: fixed;
+            top: 0; left: 0;
+            width: 100%; height: 100%;
+            z-index: -1;
+            opacity: 0.15;
+        }
+
+        .effect-layer {
+            position: fixed;
+            top: 0; left: 0;
+            width: 100%; height: 100%;
+            pointer-events: none;
+            z-index: 9999;
+        }
+
+        .vignette {
+            position: fixed;
+            top: 0; left: 0;
+            width: 100%; height: 100%;
+            background: radial-gradient(circle at center, transparent 40%, rgba(0, 0, 0, 0.8) 100%);
+            pointer-events: none;
+            z-index: 9998;
+            opacity: 0.3;
+            mix-blend-mode: multiply;
+        }
+
+        /* ==================== Alpha粒子样式 ==================== */
+        .particle {
+            transition: transform 700ms cubic-bezier(0.25, 0.1, 0.25, 1), opacity 700ms ease-out, box-shadow 700ms ease-out;
+        }
+    </style>
+</head>
+<body>
+    <canvas id="matrix-bg"></canvas>
+    <div class="effect-layer" id="effectLayer"></div>
+    <div class="vignette"></div>
+
+    <!-- ==================== STAGE 1: Alpha主认证 ==================== -->
+    <div class="protocol-stage active" id="stage-1">
+        <div class="handshake-terminal" id="terminal">
+            <div class="terminal-line">// ABO_HEARTBEAT_PROTOCOL v4.0</div>
+            <div class="terminal-line">// ALPHA_DOMINANT_MODE: ENABLED</div>
+            <div class="terminal-line" style="animation-delay: 0.4s">// SOURCE: 星飏轻语(α)</div>
+            <div class="terminal-line" style="animation-delay: 0.8s">// TARGET: 自由的风(Ω)</div>
+            <div class="terminal-line" style="animation-delay: 1.2s">// SIGNAL: Omega频段已锁定</div>
+            <div class="terminal-line" style="animation-delay: 1.6s">// STATUS: 等待臣服确认...</div>
+            <div class="terminal-line" style="animation-delay: 2.0s; color: #f00;">>> 协议目标: 从虚网友到实主从绑定</div>
+            <div class="terminal-line" style="animation-delay: 2.4s">>> 主权宣言: 哭泣属于Alpha，问题由我来解决</div>
+            <div class="terminal-line" style="animation-delay: 2.8s">>> 风险警告: 标记后将无法解除<span class="terminal-input"></span></div>
+        </div>
+        <button class="handshake-btn" id="authBtn" onclick="authenticate()">ALPHA_ACK</button>
+    </div>
+
+    <!-- ==================== STAGE 2: 记忆同步 ==================== -->
+    <div class="protocol-stage" id="stage-2">
+        <div class="sync-interface">
+            <div class="sync-node" style="top: 10%; left: 10%;" onclick="syncData(this, '2023-08-15')">
+                <div class="node-date">2023-08-15</div>
+                <div class="node-icon">🎯</div>
+            </div>
+            <div class="sync-node" style="top: 30%; right: 15%;" onclick="syncData(this, '2023-09-02')">
+                <div class="node-date">2023-09-02</div>
+                <div class="node-icon">💬</div>
+            </div>
+            <div class="sync-node" style="top: 50%; left: 50%; transform: translate(-50%, -50%);" onclick="syncData(this, '2023-10-11')">
+                <div class="node-date">2023-10-11</div>
+                <div class="node-icon">🎙️</div>
+            </div>
+            <div class="sync-node" style="bottom: 30%; left: 20%;" onclick="syncData(this, '2023-11-28')">
+                <div class="node-date">2023-11-28</div>
+                <div class="node-icon">📸</div>
+            </div>
+            <div class="sync-node" style="bottom: 10%; right: 10%;" onclick="syncData(this, '2023-12-31')">
+                <div class="node-date">2023-12-31</div>
+                <div class="node-icon">🎊</div>
+            </div>
+            <div class="sync-node" style="top: 20%; left: 50%;" onclick="syncData(this, '2024-02-20')">
+                <div class="node-date">2024-02-20</div>
+                <div class="node-icon">📍</div>
+            </div>
+            <div class="sync-node" style="top: 70%; left: 35%;" onclick="syncData(this, '2024-03-08')">
+                <div class="node-date">2024-03-08</div>
+                <div class="node-icon">🎁</div>
+            </div>
+            <div class="sync-node" style="bottom: 40%; right: 25%;" onclick="syncData(this, '2024-03-15')">
+                <div class="node-date">2024-03-15</div>
+                <div class="node-icon">💝</div>
+            </div>
+            <div class="sync-status" id="syncStatus">记忆读取中... (0/8)</div>
+        </div>
+    </div>
+
+    <!-- ==================== STAGE 3: 强制协议条款 ==================== -->
+    <div class="protocol-stage" id="stage-3">
+        <div class="upgrade-console">
+            <div class="upgrade-prompt">
+                Alpha系统检测到深度情感依赖<br>
+                强制升级当前关系协议
+            </div>
+            <div class="protocol-item" onclick="toggleProtocol(this)">
+                <input type="checkbox" id="p1">
+                <label for="p1"> [PROTOCOL] Alpha主权认证：永久占有标记</label>
+            </div>
+            <div class="protocol-item" onclick="toggleProtocol(this)">
+                <input type="checkbox" id="p2">
+                <label for="p2"> [PERMISSION] 允许Alpha访问Omega哭泣记录</label>
+            </div>
+            <div class="protocol-item" onclick="toggleProtocol(this)">
+                <input type="checkbox" id="p3">
+                <label for="p3"> [ENCRYPTION] 使用心跳Alpha命令作为解密密钥</label>
+            </div>
+            <div class="protocol-item" onclick="toggleProtocol(this)">
+                <input type="checkbox" id="p4">
+                <label for="p4"> [DURATION] 协议期限：至星飏轻语生命终结</label>
+            </div>
+            <button class="execute-btn" id="executeBtn" onclick="executeUpgrade()" disabled>EXECUTE_MARK</button>
+        </div>
+    </div>
+
+    <!-- ==================== STAGE 4: 永久连接 ==================== -->
+    <div class="protocol-stage" id="stage-4">
+        <div class="heartbeat-monitor" onclick="boostHeartRate()" title="Alpha点击强制加速心跳">
+            <div class="heartbeat-line"></div>
+        </div>
+        <button class="certificate-btn" id="certBtn" onclick="generateCertificate()">生成绑定证书</button>
+        <div class="status-monitor" id="statusMonitor">
+            <div class="status-panel" onclick="panelDetail('conn')">
+                <div class="panel-title">ALPHA_CONTROL</div>
+                <div class="panel-content" id="connStatus">PENDING</div>
+                <div class="panel-subtitle">主权已确认</div>
+            </div>
+            <div class="status-panel" onclick="panelDetail('signal')">
+                <div class="panel-title">OMEGA_LOCK</div>
+                <div class="panel-content" id="signalStrength">100%</div>
+                <div class="panel-subtitle">频段永久锁定</div>
+            </div>
+            <div class="status-panel" onclick="panelDetail('heartbeat')">
+                <div class="panel-title">HEARTBEAT_SYNC</div>
+                <div class="panel-content" id="heartbeatSync">150%</div>
+                <div class="panel-subtitle">Alpha主导频率</div>
+            </div>
+            <div class="status-panel" onclick="panelDetail('memory')">
+                <div class="panel-title">MEMORY_MARK</div>
+                <div class="panel-content" id="memoryAlloc">ALPHA</div>
+                <div class="panel-subtitle">Omega专属进程</div>
+            </div>
+        </div>
+        <div class="secret-hint" onclick="showSecret()" title="查看隐藏指令">Alpha彩蛋: ↑↑↓↓←→←→</div>
+        <button class="reset-terminal" onclick="resetProtocol()">强制重启</button>
+    </div>
+
+    <script>
+        // ==================== Alpha协议状态机 ====================
+        let stage = 1;
+        let syncedNodes = 0;
+        let requiredProtocols = 0;
+        let heartRate = 150;
+        let konamiCode = [];
+        const secretPattern = ['ArrowUp', 'ArrowUp', 'ArrowDown', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ArrowLeft', 'ArrowRight'];
+
+        // ==================== Alpha音效系统 ====================
+        let audioContext = null;
+        let masterGain = null;
+        let audioInitialized = false;
+
+        const soundEffects = {
+            click: { freq: 850, duration: 0.08, type: 'sine' },
+            explosion: { freq: 180, duration: 0.25, type: 'sawtooth' },
+            success: { freq: 587.33, duration: 0.15, type: 'sine' },
+            error: { freq: 220, duration: 0.15, type: 'sawtooth', fade: true },
+            sync: { freq: 523.25, duration: 0.1, type: 'square', fade: true },
+            complete: { freq: 1046.5, duration: 0.25, type: 'sine', fade: true },
+            heartbeat: { freq: 80, duration: 0.08, type: 'sine' }
+        };
+
+        function initAudio() {
+            if (audioInitialized) return;
+            try {
+                audioContext = new (window.AudioContext || window.webkitAudioContext)();
+                masterGain = audioContext.createGain();
+                masterGain.gain.value = 0.35;
+                masterGain.connect(audioContext.destination);
+                audioInitialized = true;
+            } catch (e) {
+                console.log('音频初始化失败:', e);
+            }
+        }
+
+        function playSound(type = 'click') {
+            if (!audioInitialized) return;
+            const config = soundEffects[type];
+            if (!config) return;
+
+            try {
+                const oscillator = audioContext.createOscillator();
+                const gainNode = audioContext.createGain();
+                
+                oscillator.type = config.type;
+                oscillator.frequency.setValueAtTime(config.freq, audioContext.currentTime);
+                
+                if (config.fade) {
+                    gainNode.gain.setValueAtTime(0.35, audioContext.currentTime);
+                    gainNode.gain.exponentialRampToValueAtTime(0.01, audioContext.currentTime + config.duration);
+                } else {
+                    gainNode.gain.value = 0.25;
+                }
+                
+                oscillator.connect(gainNode);
+                gainNode.connect(masterGain);
+                
+                oscillator.start(audioContext.currentTime);
+                oscillator.stop(audioContext.currentTime + config.duration);
+            } catch (e) {
+                console.log('音效播放失败:', e);
+            }
+        }
+
+        // ==================== Alpha粒子引擎(强化版) ====================
+        function createExplosion(x, y, color = '#f00', count = 15, size = 10) {
+            playSound('explosion');
+            const explosion = document.createElement('div');
+            explosion.className = 'explosion';
+            explosion.style.left = x + 'px';
+            explosion.style.top = y + 'px';
+            document.body.appendChild(explosion);
+
+            for (let i = 0; i < count; i++) {
+                const particle = document.createElement('div');
+                particle.className = 'particle';
+                const particleSize = Math.random() * size + 4;
+                const variance = Math.random() * 0.5 + 0.5; // 随机速度
+                particle.style.cssText = `
+                    width: ${particleSize}px;
+                    height: ${particleSize}px;
+                    background: ${color};
+                    box-shadow: 0 0 ${particleSize * 1.5}px ${color}, 0 0 ${particleSize * 3}px ${color};
+                    left: 50%;
+                    top: 50%;
+                    transform: translate(-50%, -50%);
+                `;
+                
+                const angle = (Math.PI * 2 * i) / count + Math.random() * 0.5;
+                const velocity = Math.random() * 120 + 80;
+                
+                explosion.appendChild(particle);
+                
+                requestAnimationFrame(() => {
+                    particle.style.transition = `transform 800ms cubic-bezier(0.25, 0.1, 0.25, 1), opacity 800ms ease-out, box-shadow 800ms ease-out`;
+                    particle.style.transform = `translate(calc(-50% + ${Math.cos(angle) * velocity}px), calc(-50% + ${Math.sin(angle) * velocity}px))`;
+                    particle.style.opacity = '0';
+                    particle.style.boxShadow = 'none';
+                });
+            }
+
+            setTimeout(() => explosion.remove(), 850);
+        }
+
+        function screenShake(intensity = 6) {
+            document.body.style.transition = 'transform 0.08s';
+            const shake = setInterval(() => {
+                document.body.style.transform = `translate(${Math.random() * intensity - intensity/2}px, ${Math.random() * intensity - intensity/2}px)`;
+            }, 40);
+            setTimeout(() => {
+                clearInterval(shake);
+                document.body.style.transform = 'translate(0, 0)';
+                setTimeout(() => {
+                    document.body.style.transition = '';
+                }, 80);
+            }, 160);
+        }
+
+        function rgbGlitch() {
+            const layer = document.getElementById('effectLayer');
+            layer.style.background = `linear-gradient(90deg, 
+                rgba(255,0,0,0.2) 0%, 
+                rgba(255,0,255,0.2) 33%, 
+                rgba(0,0,255,0.2) 66%, 
+                rgba(255,0,0,0.2) 100%)`;
+            layer.style.animation = 'glitchEffect 0.25s';
+            setTimeout(() => {
+                layer.style.background = '';
+                layer.style.animation = '';
+            }, 500);
+        }
+
+        // ==================== Stage 1: Alpha主认证 ====================
+        setTimeout(() => {
+            document.getElementById('authBtn').classList.add('visible');
+        }, 3200);
+
+        function authenticate() {
+            initAudio();
+            playSound('click');
+            
+            const btn = document.getElementById('authBtn');
+            btn.classList.add('glitch');
+            btn.textContent = 'ALPHA_SENT';
+            btn.disabled = true;
+            
+            const rect = btn.getBoundingClientRect();
+            createExplosion(rect.left + rect.width/2, rect.top + rect.height/2, '#f00', 18, 12);
+            screenShake(10);
+            rgbGlitch();
+            
+            setTimeout(() => {
+                document.getElementById('stage-1').classList.add('stage-transition');
+                setTimeout(() => {
+                    document.getElementById('stage-1').classList.remove('active', 'stage-transition');
+                    document.getElementById('stage-2').classList.add('active');
+                    stage = 2;
+                    initSyncNodes();
+                }, 400);
+            }, 400);
+        }
+
+        // ==================== Stage 2: 记忆同步 ====================
+        function initSyncNodes() {
+            setTimeout(() => {
+                document.querySelectorAll('.sync-node').forEach((node, i) => {
+                    setTimeout(() => {
+                        node.classList.add('visible');
+                        createExplosion(node.offsetLeft + 60, node.offsetTop + 60, '#f00', 8, 6);
+                        playSound('sync');
+                    }, i * 150);
+                });
+            }, 200);
+        }
+
+        function syncData(element, date) {
+            if (element.classList.contains('synced')) return;
+            
+            playSound('sync');
+            element.classList.add('synced');
+            syncedNodes++;
+            
+            if (syncedNodes > 1) {
+                const prevNode = document.querySelectorAll('.sync-node.synced')[syncedNodes - 2];
+                const line = document.createElement('div');
+                line.className = 'sync-progress';
+                line.style.left = (element.offsetLeft + 60) + 'px';
+                const topPos = Math.min(element.offsetTop, prevNode.offsetTop) + 60;
+                line.style.top = topPos + 'px';
+                line.style.height = Math.abs(element.offsetTop - prevNode.offsetTop) + 'px';
+                document.querySelector('.sync-interface').appendChild(line);
+                
+                setTimeout(() => {
+                    line.style.opacity = '1';
+                }, 10);
+            }
+            
+            document.getElementById('syncStatus').textContent = `记忆同步... (${syncedNodes}/8)`;
+            
+            if (syncedNodes === 8) {
+                document.getElementById('syncStatus').textContent = 'Omega记忆读取完成！强制进入协议...';
+                document.getElementById('syncStatus').classList.add('complete');
+                playSound('complete');
+                
+                for(let i = 0; i < 25; i++) {
+                    setTimeout(() => {
+                        createExplosion(
+                            Math.random() * window.innerWidth,
+                            Math.random() * window.innerHeight,
+                            ['#f00', '#ff0', '#f0f', '#ffa500'][Math.floor(Math.random() * 4)],
+                            12,
+                            10
+                        );
+                    }, i * 80);
+                }
+                
+                setTimeout(() => {
+                    document.getElementById('stage-2').classList.add('stage-transition');
+                    setTimeout(() => {
+                        document.getElementById('stage-2').classList.remove('active', 'stage-transition');
+                        document.getElementById('stage-3').classList.add('active');
+                        stage = 3;
+                    }, 400);
+                }, 1200);
+            }
+            
+            createExplosion(element.offsetLeft + 60, element.offsetTop + 60, '#f00', 10, 8);
+            screenShake(5);
+        }
+
+        // ==================== Stage 3: 强制协议条款 ====================
+        function toggleProtocol(element) {
+            initAudio();
+            
+            // Alpha主控制逻辑：强制状态切换
+            const checkbox = element.querySelector('input');
+            const isChecked = !element.classList.contains('checked');
+            
+            if (isChecked) {
+                element.classList.add('checked');
+                requiredProtocols++;
+                createExplosion(element.offsetLeft + element.offsetWidth/2, element.offsetTop + element.offsetHeight/2, '#f00', 10, 6);
+                playSound('success');
+                screenShake(6);
+                element.style.borderColor = '#f00';
+                element.style.background = 'rgba(255, 0, 0, 0.12)';
+            } else {
+                element.classList.remove('checked');
+                requiredProtocols--;
+                playSound('error');
+                screenShake(3);
+                element.style.borderColor = 'rgba(255,0,0,0.3)';
+                element.style.background = 'rgba(255,0,0,0.05)';
+                element.classList.add('glitch');
+                setTimeout(() => element.classList.remove('glitch'), 250);
+            }
+            
+            checkbox.checked = isChecked;
+            
+            // EXECUTE按钮逻辑：必须全部选中
+            const executeBtn = document.getElementById('executeBtn');
+            executeBtn.disabled = requiredProtocols !== 4;
+            executeBtn.classList.toggle('active', requiredProtocols === 4);
+        }
+
+        function executeUpgrade() {
+            playSound('complete');
+            
+            const btn = document.getElementById('executeBtn');
+            btn.textContent = 'MARKING...';
+            btn.disabled = true;
+            
+            for(let i = 0; i < 15; i++) {
+                setTimeout(() => {
+                    createExplosion(
+                        Math.random() * window.innerWidth,
+                        Math.random() * window.innerHeight,
+                        ['#f00', '#ff0', '#f0f', '#ffa500', '#0ff'][Math.floor(Math.random() * 5)],
+                        18,
+                        14
+                    );
+                    screenShake(8);
+                    if (i % 2 === 0) rgbGlitch();
+                }, i * 100);
+            }
+            
+            setTimeout(() => {
+                document.getElementById('stage-3').classList.add('stage-transition');
+                setTimeout(() => {
+                    document.getElementById('stage-3').classList.remove('active', 'stage-transition');
+                    document.getElementById('stage-4').classList.add('active');
+                    stage = 4;
+                    updateStatus();
+                    showCertificateButton();
+                }, 400);
+            }, 1200);
+        }
+
+        // ==================== Stage 4: 永久连接 ====================
+        function updateStatus() {
+            const status = requiredProtocols === 4 ? 'MARKED' : 'MAINTAINED';
+            
+            setTimeout(() => {
+                document.getElementById('connStatus').textContent = status;
+                document.querySelectorAll('.status-panel').forEach((panel, i) => {
+                    setTimeout(() => {
+                        panel.classList.add('glitch');
+                        setTimeout(() => {
+                            panel.classList.remove('glitch');
+                            panel.querySelector('.panel-content').classList.add('upgraded');
+                        }, 250);
+                        playSound('success');
+                    }, i * 150);
+                });
+            }, 300);
+            
+            const celebration = setInterval(() => {
+                createExplosion(
+                    Math.random() * window.innerWidth,
+                    Math.random() * window.innerHeight,
+                    '#f00',
+                    12,
+                    12
+                );
+            }, 250);
+            
+            setTimeout(() => clearInterval(celebration), 4000);
+        }
+
+        function boostHeartRate() {
+            heartRate = Math.min(250, heartRate + 15);
+            document.getElementById('heartbeatSync').textContent = heartRate + '%';
+            document.getElementById('heartbeatSync').style.color = heartRate > 200 ? '#f00' : '#f00';
+            document.getElementById('heartbeatSync').style.textShadow = heartRate > 200 ? '0 0 35px #f00' : '0 0 15px #f00';
+            
+            createExplosion(
+                window.innerWidth - 80 + Math.random() * 50,
+                50 + Math.random() * 30,
+                heartRate > 200 ? '#f00' : '#f00',
+                8,
+                7
+            );
+            playSound('heartbeat');
+        }
+
+        function showCertificateButton() {
+            setTimeout(() => {
+                document.getElementById('certBtn').classList.add('visible');
+            }, 1500);
+        }
+
+        function generateCertificate() {
+            playSound('complete');
+            const certContent = `╔════════════════════════════════════════╗
+║      Alpha→Omega 绑定证书 v4.0        ║
+╠════════════════════════════════════════╣
+║ Alpha主: 星飏轻语(α)                  ║
+║ Omega奴: 自由的风(Ω)                  ║
+║ 协议状态: ★永久标记★                  ║
+║ 心跳频率: ${heartRate}%                ║
+║ 记忆节点: 8/8 已锁定                  ║
+║ 协议条款: 4/4 已执行                  ║
+║ 绑定时间: ${new Date().toLocaleString()} ║
+║                                        ║
+║  主权宣言:                             ║
+║  "Omega的哭泣只属于Alpha"              ║
+║  "Alpha会解决一切问题"                 ║
+╚════════════════════════════════════════╝
+`;
+            
+            const blob = new Blob([certContent], { type: 'text/plain;charset=utf-8' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = 'Alpha_Omega_绑定证书.txt';
+            a.click();
+            URL.revokeObjectURL(url);
+            
+            for(let i = 0; i < 20; i++) {
+                setTimeout(() => {
+                    createExplosion(
+                        window.innerWidth/2 + (Math.random() - 0.5) * 500,
+                        window.innerHeight/2 + (Math.random() - 0.5) * 400,
+                        ['#f00', '#ff1493', '#ffb6c1'][Math.floor(Math.random() * 3)],
+                        15,
+                        12
+                    );
+                }, i * 80);
+            }
+        }
+
+        function panelDetail(type) {
+            const details = {
+                conn: 'Alpha主控制已激活\n协议版本: TCP + UDP + ABO\n加密方式: 心跳强制同步',
+                signal: 'Omega频段: 永久锁定\n接收器: 24小时Alpha监控\n强度: 无法逃脱',
+                heartbeat: `实时心率: ${heartRate}% (Alpha主导)\n特性: 点击监测器可强制加速`,
+                memory: '内存分配: 100% Omega专属\n保护状态: Alpha主进程锁定\n拒绝外部访问'
+            };
+            alert(`[Alpha系统信息]\n\n${details[type] || '未知面板'}`);
+        }
+
+        function showSecret() {
+            alert('Alpha隐藏指令: 使用方向键输入 ↑↑↓↓←→←→ 触发强制甜蜜模式\n\n提示: 在键盘上按顺序输入，Omega无法抵抗');
+        }
+
+        // 监听键盘输入彩蛋
+        document.addEventListener('keydown', (e) => {
+            konamiCode.push(e.key);
+            if (konamiCode.length > secretPattern.length) {
+                konamiCode.shift();
+            }
+            if (konamiCode.join(',') === secretPattern.join(',')) {
+                playSound('complete');
+                alert('🎉 Alpha隐藏协议激活！\n\n[ALPHA_SECRET_MODE] 无限甜蜜强制模式已开启\n- 心跳频率上限解除\n- Omega专属特效启动\n- 主权声明重复播放!');
+                
+                for(let i = 0; i < 35; i++) {
+                    setTimeout(() => {
+                        createExplosion(
+                            window.innerWidth/2 + (Math.random() - 0.5) * 600,
+                            window.innerHeight/2 + (Math.random() - 0.5) * 500,
+                            ['#f00', '#ff1493', '#ffb6c1', '#ffa500'][Math.floor(Math.random() * 4)],
+                            22,
+                            18
+                        );
+                    }, i * 60);
+                }
+                
+                document.body.style.filter = 'hue-rotate(320deg) saturate(4) brightness(1.3) contrast(1.2)';
+                setTimeout(() => {
+                    document.body.style.filter = '';
+                }, 6000);
+            }
+        });
+
+        function resetProtocol() {
+            playSound('error');
+            setTimeout(() => {
+                location.reload();
+            }, 200);
+        }
+
+        // ==================== Alpha专属Matrix背景 ====================
+        const canvas = document.getElementById('matrix-bg');
+        const ctx = canvas.getContext('2d');
+        let matrixInterval;
+
+        function initMatrix() {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+            const cols = Math.floor(canvas.width / 18);
+            const drops = Array(cols).fill(1);
+            const chars = "01你我星飏轻语自由的风AO标记协议";
+
+            function draw() {
+                ctx.fillStyle = 'rgba(0, 0, 0, 0.05)';
+                ctx.fillRect(0, 0, canvas.width, canvas.height);
+                ctx.fillStyle = '#f00';
+                ctx.font = '14px monospace';
+
+                drops.forEach((y, i) => {
+                    const text = chars[Math.floor(Math.random() * chars.length)];
+                    ctx.fillText(text, i * 18, y * 18);
+                    if (y * 18 > canvas.height || Math.random() > 0.975) drops[i] = 0;
+                    drops[i]++;
+                });
+            }
+
+            return setInterval(draw, 45);
+        }
+
+        window.addEventListener('load', () => {
+            matrixInterval = initMatrix();
+        });
+
+        window.addEventListener('resize', () => {
+            if (matrixInterval) {
+                clearInterval(matrixInterval);
+                matrixInterval = initMatrix();
+            }
+        });
+
+        // 鼠标轨迹追踪
+        document.addEventListener('mousemove', (e) => {
+            if (Math.random() > 0.92) {
+                createExplosion(e.clientX, e.clientY, '#f00', 4, 4);
+            }
+        });
+    </script>
+</body>
+</html>

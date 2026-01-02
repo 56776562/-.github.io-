@@ -1,0 +1,1108 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>网络心跳协议 v3.0</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+        body {
+            font-family: 'Courier New', monospace;
+            background: #000;
+            color: #0f0;
+            overflow: hidden;
+            cursor: crosshair;
+            touch-action: manipulation;
+            user-select: none;
+        }
+
+        /* ==================== 协议阶段控制 ==================== */
+        .protocol-stage {
+            position: absolute;
+            width: 100vw;
+            height: 100vh;
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity 0.8s cubic-bezier(0.68, -0.55, 0.265, 1.55);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            flex-direction: column;
+            background: #000;
+        }
+
+        .protocol-stage.active {
+            opacity: 1;
+            pointer-events: auto;
+        }
+
+        .stage-transition {
+            animation: stageGlitch 0.6s;
+        }
+
+        @keyframes stageGlitch {
+            0%, 100% { filter: blur(0) hue-rotate(0); }
+            25% { filter: blur(2px) hue-rotate(90deg); }
+            50% { filter: blur(0) hue-rotate(180deg); opacity: 0.3; }
+            75% { filter: blur(1px) hue-rotate(270deg); }
+        }
+
+        /* ==================== Stage 1: 握手认证 ==================== */
+        .handshake-terminal {
+            width: 90vw;
+            max-width: 800px;
+            height: 60vh;
+            background: rgba(0, 20, 0, 0.3);
+            border: 1px solid rgba(0, 255, 0, 0.2);
+            border-radius: 5px;
+            padding: 25px;
+            overflow: hidden;
+            position: relative;
+            backdrop-filter: blur(5px);
+        }
+
+        .terminal-line {
+            margin: 8px 0;
+            opacity: 0;
+            animation: typeIn 0.5s forwards;
+            font-size: 1.1rem;
+            line-height: 1.6;
+        }
+
+        @keyframes typeIn {
+            to { opacity: 1; }
+        }
+
+        .terminal-input {
+            display: inline-block;
+            background: #0f0;
+            width: 10px;
+            height: 20px;
+            animation: blink 1s infinite;
+            vertical-align: text-bottom;
+            margin-left: 5px;
+        }
+
+        .handshake-btn {
+            margin-top: 30px;
+            padding: 15px 40px;
+            background: rgba(0, 255, 0, 0.05);
+            border: 1px solid rgba(0, 255, 0, 0.3);
+            color: #0f0;
+            cursor: pointer;
+            opacity: 0;
+            transition: all 0.3s;
+            font-size: 1rem;
+            letter-spacing: 2px;
+        }
+
+        .handshake-btn.visible {
+            opacity: 1;
+            animation: pulse 2s infinite;
+        }
+
+        .handshake-btn:hover {
+            background: #0f0;
+            color: #000;
+            box-shadow: 0 0 20px #0f0;
+            transform: scale(1.05);
+        }
+
+        .handshake-btn:active {
+            transform: scale(0.95);
+        }
+
+        /* ==================== Stage 2: 数据同步 ==================== */
+        .sync-interface {
+            width: 90vw;
+            max-width: 1000px;
+            height: 75vh;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .sync-node {
+            position: absolute;
+            width: 120px;
+            height: 120px;
+            border: 1px solid rgba(0, 255, 0, 0.3);
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            transition: all 0.4s;
+            opacity: 0;
+            backdrop-filter: blur(5px);
+        }
+
+        .sync-node.visible {
+            opacity: 1;
+            animation: floatNode 4s ease-in-out infinite;
+        }
+
+        @keyframes floatNode {
+            0%, 100% { transform: translateY(0); }
+            50% { transform: translateY(-15px); }
+        }
+
+        .sync-node:hover {
+            border-color: #0f0;
+            box-shadow: 0 0 30px rgba(0, 255, 0, 0.5);
+            transform: scale(1.1);
+            animation-play-state: paused;
+        }
+
+        .sync-node.synced {
+            border-color: #0f0;
+            background: rgba(0, 255, 0, 0.1);
+            animation: none;
+            transform: scale(1.2);
+            box-shadow: 0 0 40px rgba(0, 255, 0, 0.8);
+        }
+
+        .node-date {
+            font-size: 0.8rem;
+            opacity: 0.6;
+            position: absolute;
+            top: -25px;
+            white-space: nowrap;
+        }
+
+        .node-icon {
+            font-size: 2rem;
+            filter: drop-shadow(0 0 5px #0f0);
+            transition: transform 0.3s;
+        }
+
+        .sync-node.synced .node-icon {
+            transform: rotate(360deg);
+        }
+
+        .sync-progress {
+            position: absolute;
+            width: 2px;
+            height: 0;
+            background: linear-gradient(to bottom, #0f0, transparent);
+            transition: height 0.5s cubic-bezier(0.68, -0.55, 0.265, 1.55);
+            opacity: 0;
+            transform-origin: top;
+        }
+
+        .sync-status {
+            position: absolute;
+            bottom: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            font-size: 1.2rem;
+            opacity: 0.7;
+        }
+
+        .sync-status.complete {
+            color: #0f0;
+            text-shadow: 0 0 15px #0f0;
+            opacity: 1;
+            animation: blink 0.8s infinite;
+        }
+
+        /* ==================== Stage 3: 协议升级 ==================== */
+        .upgrade-console {
+            width: 85vw;
+            max-width: 700px;
+            background: rgba(0, 10, 0, 0.4);
+            border: 1px solid rgba(0, 255, 0, 0.2);
+            border-radius: 8px;
+            padding: 40px;
+            backdrop-filter: blur(10px);
+        }
+
+        .upgrade-prompt {
+            font-size: 1.3rem;
+            line-height: 2;
+            margin-bottom: 40px;
+            text-align: center;
+        }
+
+        .protocol-item {
+            margin: 20px 0;
+            padding: 15px;
+            border: 1px solid rgba(0, 255, 0, 0.1);
+            cursor: pointer;
+            transition: all 0.3s;
+            opacity: 0.7;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .protocol-item::before {
+            content: '';
+            position: absolute;
+            left: -100%;
+            top: 0;
+            width: 100%;
+            height: 100%;
+            background: linear-gradient(90deg, transparent, rgba(0, 255, 0, 0.1), transparent);
+            transition: left 0.5s;
+        }
+
+        .protocol-item:hover::before {
+            left: 100%;
+        }
+
+        .protocol-item:hover {
+            border-color: #0f0;
+            opacity: 1;
+            background: rgba(0, 255, 0, 0.05);
+            transform: translateX(10px);
+        }
+
+        .protocol-item input[type="checkbox"] {
+            margin-right: 15px;
+            width: 18px;
+            height: 18px;
+            cursor: pointer;
+            accent-color: #0f0;
+            pointer-events: none; /* 关键修复：让checkbox本身不可点击 */
+        }
+
+        .protocol-item.checked {
+            border-color: #0f0;
+            opacity: 1;
+            background: rgba(0, 255, 0, 0.1);
+        }
+
+        .execute-btn {
+            width: 100%;
+            padding: 18px;
+            margin-top: 30px;
+            background: rgba(0, 255, 0, 0.05);
+            border: 1px solid rgba(0, 255, 0, 0.3);
+            color: #0f0;
+            cursor: pointer;
+            opacity: 0.3;
+            transition: all 0.3s;
+            font-size: 1.1rem;
+            letter-spacing: 3px;
+        }
+
+        .execute-btn.active {
+            opacity: 1;
+            animation: pulse 2s infinite, rgbShift 3s infinite;
+        }
+
+        .execute-btn:hover.active {
+            background: #0f0;
+            color: #000;
+            box-shadow: 0 0 25px #0f0;
+            transform: scale(1.02);
+        }
+
+        .execute-btn:active {
+            transform: scale(0.98);
+        }
+
+        /* ==================== Stage 4: 连接状态 ==================== */
+        .status-monitor {
+            width: 90vw;
+            max-width: 800px;
+            height: 70vh;
+            background: rgba(0, 15, 0, 0.3);
+            border: 1px solid rgba(0, 255, 0, 0.2);
+            border-radius: 8px;
+            padding: 30px;
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            grid-template-rows: 1fr 1fr;
+            gap: 20px;
+        }
+
+        .status-panel {
+            border: 1px solid rgba(0, 255, 0, 0.1);
+            padding: 20px;
+            position: relative;
+            overflow: hidden;
+            backdrop-filter: blur(5px);
+            cursor: pointer;
+        }
+
+        .status-panel:hover {
+            border-color: rgba(0, 255, 0, 0.5);
+            transform: scale(1.05);
+            z-index: 10;
+        }
+
+        .panel-title {
+            font-size: 0.9rem;
+            opacity: 0.6;
+            margin-bottom: 15px;
+            letter-spacing: 1px;
+        }
+
+        .panel-content {
+            font-size: 1.8rem;
+            font-weight: bold;
+            color: #0f0;
+            text-shadow: 0 0 10px #0f0;
+            transition: all 0.5s;
+        }
+
+        .panel-content.upgraded {
+            animation: textFlash 0.5s;
+            text-shadow: 0 0 30px #0f0;
+        }
+
+        .panel-subtitle {
+            font-size: 0.8rem;
+            opacity: 0.5;
+            margin-top: 10px;
+        }
+
+        .reset-terminal {
+            position: absolute;
+            bottom: 30px;
+            right: 30px;
+            padding: 10px 20px;
+            background: rgba(255, 0, 0, 0.05);
+            border: 1px solid rgba(255, 0, 0, 0.3);
+            color: #f00;
+            cursor: pointer;
+            transition: all 0.3s;
+            font-size: 0.9rem;
+        }
+
+        .reset-terminal:hover {
+            background: rgba(255, 0, 0, 0.2);
+            box-shadow: 0 0 15px rgba(255, 0, 0, 0.5);
+        }
+
+        /* ==================== Stage 4 新增互动元素 ==================== */
+        .heartbeat-monitor {
+            position: absolute;
+            top: 20px;
+            right: 30px;
+            width: 100px;
+            height: 60px;
+            border: 1px solid rgba(0, 255, 0, 0.3);
+            padding: 5px;
+            cursor: pointer;
+            background: rgba(0, 20, 0, 0.3);
+        }
+
+        .heartbeat-line {
+            width: 100%;
+            height: 100%;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .certificate-btn {
+            position: absolute;
+            top: 20px;
+            left: 30px;
+            padding: 8px 15px;
+            background: rgba(0, 255, 0, 0.05);
+            border: 1px solid rgba(0, 255, 0, 0.2);
+            color: #0f0;
+            cursor: pointer;
+            opacity: 0;
+            transition: opacity 0.5s;
+            font-size: 0.8rem;
+        }
+
+        .certificate-btn.visible {
+            opacity: 0.7;
+        }
+
+        .certificate-btn:hover {
+            opacity: 1;
+            background: rgba(0, 255, 0, 0.1);
+            box-shadow: 0 0 10px #0f0;
+        }
+
+        .secret-hint {
+            position: absolute;
+            bottom: 10px;
+            left: 50%;
+            transform: translateX(-50%);
+            font-size: 0.7rem;
+            opacity: 0.3;
+            color: #0f0;
+            cursor: pointer;
+        }
+
+        .secret-hint:hover {
+            opacity: 0.8;
+        }
+
+        /* ==================== 特效层 ==================== */
+        #matrix-bg {
+            position: fixed;
+            top: 0; left: 0;
+            width: 100%; height: 100%;
+            z-index: -1;
+            opacity: 0.12;
+        }
+
+        .effect-layer {
+            position: fixed;
+            top: 0; left: 0;
+            width: 100%; height: 100%;
+            pointer-events: none;
+            z-index: 9999;
+        }
+
+        .vignette {
+            position: fixed;
+            top: 0; left: 0;
+            width: 100%; height: 100%;
+            background: radial-gradient(circle at center, transparent 30%, rgba(0, 0, 0, 0.7) 100%);
+            pointer-events: none;
+            z-index: 9998;
+            opacity: 0.2;
+            mix-blend-mode: multiply;
+        }
+
+        @keyframes blink {
+            0%, 49% { opacity: 1; }
+            50%, 100% { opacity: 0; }
+        }
+
+        @keyframes pulse {
+            0%, 100% { opacity: 0.5; transform: scale(1); }
+            50% { opacity: 1; transform: scale(1.02); }
+        }
+
+        .glitch {
+            animation: glitchEffect 0.3s;
+        }
+
+        @keyframes glitchEffect {
+            0% { transform: translate(0); }
+            20% { transform: translate(-2px, 2px) skew(2deg); }
+            40% { transform: translate(-2px, -2px) skew(-2deg); }
+            60% { transform: translate(2px, 2px) skew(1deg); }
+            80% { transform: translate(2px, -2px) skew(-1deg); }
+            100% { transform: translate(0); }
+        }
+
+        @keyframes rgbShift {
+            0% { filter: hue-rotate(0); }
+            33% { filter: hue-rotate(120deg); }
+            66% { filter: hue-rotate(240deg); }
+            100% { filter: hue-rotate(360deg); }
+        }
+
+        @keyframes heartbeat {
+            0%, 100% { transform: translateY(-50%) scaleX(1); }
+            25% { transform: translateY(-50%) scaleX(1.5); }
+            50% { transform: translateY(-50%) scaleX(2); }
+            75% { transform: translateY(-50%) scaleX(1.5); }
+        }
+    </style>
+</head>
+<body>
+    <canvas id="matrix-bg"></canvas>
+    <div class="effect-layer" id="effectLayer"></div>
+    <div class="vignette"></div>
+
+    <!-- ==================== STAGE 1: 握手认证 ==================== -->
+    <div class="protocol-stage active" id="stage-1">
+        <div class="handshake-terminal" id="terminal">
+            <div class="terminal-line">// HEARTBEAT_PROTOCOL v3.0</div>
+            <div class="terminal-line">// INITIATING_CONNECTION...</div>
+            <div class="terminal-line" style="animation-delay: 0.5s">// SOURCE: 未知节点</div>
+            <div class="terminal-line" style="animation-delay: 1s">// SIGNAL: 异常频率 detected</div>
+            <div class="terminal-line" style="animation-delay: 1.5s">// ANALYSIS: 非标准心跳包</div>
+            <div class="terminal-line" style="animation-delay: 2s">// STATUS: 等待身份验证...</div>
+            <div class="terminal-line" style="animation-delay: 2.5s; color: #ff0;">>> 协议目标: 从网友升级为恋人</div>
+            <div class="terminal-line" style="animation-delay: 3s">>> 风险警告: 可能彻底失去你</div>
+            <div class="terminal-line" style="animation-delay: 3.5s">>> 建议措施: 无<span class="terminal-input"></span></div>
+        </div>
+        <button class="handshake-btn" id="authBtn" onclick="authenticate()">SEND_ACK</button>
+    </div>
+
+    <!-- ==================== STAGE 2: 数据同步 ==================== -->
+    <div class="protocol-stage" id="stage-2">
+        <div class="sync-interface">
+            <div class="sync-node" style="top: 10%; left: 10%;" onclick="syncData(this, '2023-08-15')">
+                <div class="node-date">2023-08-15</div>
+                <div class="node-icon">🎯</div>
+            </div>
+            <div class="sync-node" style="top: 30%; right: 15%;" onclick="syncData(this, '2023-09-02')">
+                <div class="node-date">2023-09-02</div>
+                <div class="node-icon">💬</div>
+            </div>
+            <div class="sync-node" style="top: 50%; left: 50%; transform: translate(-50%, -50%);" onclick="syncData(this, '2023-10-11')">
+                <div class="node-date">2023-10-11</div>
+                <div class="node-icon">🎙️</div>
+            </div>
+            <div class="sync-node" style="bottom: 30%; left: 20%;" onclick="syncData(this, '2023-11-28')">
+                <div class="node-date">2023-11-28</div>
+                <div class="node-icon">📸</div>
+            </div>
+            <div class="sync-node" style="bottom: 10%; right: 10%;" onclick="syncData(this, '2023-12-31')">
+                <div class="node-date">2023-12-31</div>
+                <div class="node-icon">🎊</div>
+            </div>
+            <div class="sync-node" style="top: 20%; left: 50%;" onclick="syncData(this, '2024-02-20')">
+                <div class="node-date">2024-02-20</div>
+                <div class="node-icon">📍</div>
+            </div>
+            <div class="sync-node" style="top: 70%; left: 35%;" onclick="syncData(this, '2024-03-08')">
+                <div class="node-date">2024-03-08</div>
+                <div class="node-icon">🎁</div>
+            </div>
+            <div class="sync-node" style="bottom: 40%; right: 25%;" onclick="syncData(this, '2024-03-15')">
+                <div class="node-date">2024-03-15</div>
+                <div class="node-icon">💝</div>
+            </div>
+            <div class="sync-status" id="syncStatus">等待同步... (0/8)</div>
+        </div>
+    </div>
+
+    <!-- ==================== STAGE 3: 协议升级 ==================== -->
+    <div class="protocol-stage" id="stage-3">
+        <div class="upgrade-console">
+            <div class="upgrade-prompt">
+                系统检测到深度情感依赖<br>
+                是否升级当前关系协议？
+            </div>
+            <div class="protocol-item" onclick="toggleProtocol(this)">
+                <input type="checkbox" id="p1">
+                <label for="p1"> [PROTOCOL] 从游戏队友升级为生活伴侣</label>
+            </div>
+            <div class="protocol-item" onclick="toggleProtocol(this)">
+                <input type="checkbox" id="p2">
+                <label for="p2"> [PERMISSION] 允许访问彼此的情感内存</label>
+            </div>
+            <div class="protocol-item" onclick="toggleProtocol(this)">
+                <input type="checkbox" id="p3">
+                <label for="p3"> [ENCRYPTION] 使用心跳同步作为密钥</label>
+            </div>
+            <div class="protocol-item" onclick="toggleProtocol(this)">
+                <input type="checkbox" id="p4">
+                <label for="p4"> [DURATION] 协议期限：永久（不可撤销）</label>
+            </div>
+            <button class="execute-btn" id="executeBtn" onclick="executeUpgrade()" disabled>EXECUTE_UPGRADE</button>
+        </div>
+    </div>
+
+    <!-- ==================== STAGE 4: 连接状态 ==================== -->
+    <div class="protocol-stage" id="stage-4">
+        <div class="heartbeat-monitor" onclick="boostHeartRate()" title="点击加速心跳">
+            <div class="heartbeat-line"></div>
+        </div>
+        <button class="certificate-btn" id="certBtn" onclick="generateCertificate()">生成协议证书</button>
+        <div class="status-monitor" id="statusMonitor">
+            <div class="status-panel" onclick="panelDetail('conn')">
+                <div class="panel-title">CONNECTION_STATUS</div>
+                <div class="panel-content" id="connStatus">PENDING</div>
+                <div class="panel-subtitle">点击查看详情</div>
+            </div>
+            <div class="status-panel" onclick="panelDetail('signal')">
+                <div class="panel-title">SIGNAL_STRENGTH</div>
+                <div class="panel-content" id="signalStrength">∞</div>
+                <div class="panel-subtitle">超越物理限制</div>
+            </div>
+            <div class="status-panel" onclick="panelDetail('heartbeat')">
+                <div class="panel-title">HEARTBEAT_SYNC</div>
+                <div class="panel-content" id="heartbeatSync">120%</div>
+                <div class="panel-subtitle">实时心率同步</div>
+            </div>
+            <div class="status-panel" onclick="panelDetail('memory')">
+                <div class="panel-title">MEMORY_ALLOCATION</div>
+                <div class="panel-content" id="memoryAlloc">100%</div>
+                <div class="panel-subtitle">专属进程已锁定</div>
+            </div>
+        </div>
+        <div class="secret-hint" onclick="showSecret()" title="点击查看隐藏指令">↖ ↑ ↗ ← → ↙ ↓ ↘</div>
+        <button class="reset-terminal" onclick="resetProtocol()">TERMINAL_RESET</button>
+    </div>
+
+    <script>
+        // ==================== 协议状态机 ====================
+        let stage = 1;
+        let syncedNodes = 0;
+        let requiredProtocols = 0;
+        let heartRate = 120;
+        let konamiCode = [];
+        const secretPattern = ['ArrowUp', 'ArrowUp', 'ArrowDown', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ArrowLeft', 'ArrowRight'];
+
+        // ==================== Web Audio API 音效系统 ====================
+        let audioContext = null;
+        let masterGain = null;
+        let audioInitialized = false;
+
+        const soundEffects = {
+            click: { freq: 800, duration: 0.1, type: 'sine' },
+            explosion: { freq: 150, duration: 0.3, type: 'sawtooth' },
+            success: { freq: 523.25, duration: 0.2, type: 'sine' },
+            error: { freq: 200, duration: 0.2, type: 'sawtooth', fade: true },
+            sync: { freq: 440, duration: 0.15, type: 'square', fade: true },
+            complete: { freq: 880, duration: 0.3, type: 'sine', fade: true },
+            heartbeat: { freq: 60, duration: 0.1, type: 'sine' }
+        };
+
+        function initAudio() {
+            if (audioInitialized) return;
+            try {
+                audioContext = new (window.AudioContext || window.webkitAudioContext)();
+                masterGain = audioContext.createGain();
+                masterGain.gain.value = 0.3;
+                masterGain.connect(audioContext.destination);
+                audioInitialized = true;
+            } catch (e) {
+                console.log('音频初始化失败:', e);
+            }
+        }
+
+        function playSound(type = 'click') {
+            if (!audioInitialized) return;
+            const config = soundEffects[type];
+            if (!config) return;
+
+            try {
+                const oscillator = audioContext.createOscillator();
+                const gainNode = audioContext.createGain();
+                
+                oscillator.type = config.type;
+                oscillator.frequency.setValueAtTime(config.freq, audioContext.currentTime);
+                
+                if (config.fade) {
+                    gainNode.gain.setValueAtTime(0.3, audioContext.currentTime);
+                    gainNode.gain.exponentialRampToValueAtTime(0.01, audioContext.currentTime + config.duration);
+                } else {
+                    gainNode.gain.value = 0.2;
+                }
+                
+                oscillator.connect(gainNode);
+                gainNode.connect(masterGain);
+                
+                oscillator.start(audioContext.currentTime);
+                oscillator.stop(audioContext.currentTime + config.duration);
+            } catch (e) {
+                console.log('音效播放失败:', e);
+            }
+        }
+
+        // ==================== 特效引擎 ====================
+        function createExplosion(x, y, color = '#0f0', count = 12, size = 8) {
+            playSound('explosion');
+            const explosion = document.createElement('div');
+            explosion.className = 'explosion';
+            explosion.style.left = x + 'px';
+            explosion.style.top = y + 'px';
+            document.body.appendChild(explosion);
+
+            for (let i = 0; i < count; i++) {
+                const particle = document.createElement('div');
+                particle.className = 'particle';
+                const particleSize = Math.random() * size + 3;
+                particle.style.cssText = `
+                    width: ${particleSize}px;
+                    height: ${particleSize}px;
+                    background: ${color};
+                    box-shadow: 0 0 ${particleSize}px ${color};
+                    left: 50%;
+                    top: 50%;
+                    transform: translate(-50%, -50%);
+                `;
+                
+                const angle = (Math.PI * 2 * i) / count;
+                const velocity = Math.random() * 150 + 50;
+                
+                explosion.appendChild(particle);
+                
+                requestAnimationFrame(() => {
+                    particle.style.transition = `transform 800ms cubic-bezier(0.25, 0.1, 0.25, 1), opacity 800ms ease-out`;
+                    particle.style.transform = `translate(calc(-50% + ${Math.cos(angle) * velocity}px), calc(-50% + ${Math.sin(angle) * velocity}px))`;
+                    particle.style.opacity = '0';
+                });
+            }
+
+            setTimeout(() => explosion.remove(), 900);
+        }
+
+        function screenShake(intensity = 5) {
+            document.body.style.transition = 'transform 0.1s';
+            const shake = setInterval(() => {
+                document.body.style.transform = `translate(${Math.random() * intensity - intensity/2}px, ${Math.random() * intensity - intensity/2}px)`;
+            }, 50);
+            setTimeout(() => {
+                clearInterval(shake);
+                document.body.style.transform = 'translate(0, 0)';
+                setTimeout(() => {
+                    document.body.style.transition = '';
+                }, 100);
+            }, 200);
+        }
+
+        function rgbGlitch() {
+            const layer = document.getElementById('effectLayer');
+            layer.style.background = `linear-gradient(90deg, 
+                rgba(255,0,0,0.15) 0%, 
+                rgba(0,255,0,0.15) 33%, 
+                rgba(0,0,255,0.15) 66%, 
+                rgba(255,0,0,0.15) 100%)`;
+            layer.style.animation = 'glitchEffect 0.3s';
+            setTimeout(() => {
+                layer.style.background = '';
+                layer.style.animation = '';
+            }, 600);
+        }
+
+        // ==================== Stage 1: 认证 ====================
+        setTimeout(() => {
+            document.getElementById('authBtn').classList.add('visible');
+        }, 4000);
+
+        function authenticate() {
+            initAudio();
+            playSound('click');
+            
+            const btn = document.getElementById('authBtn');
+            btn.classList.add('glitch');
+            btn.textContent = 'AUTH_SENT';
+            btn.disabled = true;
+            
+            const rect = btn.getBoundingClientRect();
+            createExplosion(rect.left + rect.width/2, rect.top + rect.height/2, '#0f0', 15, 10);
+            screenShake(8);
+            rgbGlitch();
+            
+            setTimeout(() => {
+                document.getElementById('stage-1').classList.add('stage-transition');
+                setTimeout(() => {
+                    document.getElementById('stage-1').classList.remove('active', 'stage-transition');
+                    document.getElementById('stage-2').classList.add('active');
+                    stage = 2;
+                    initSyncNodes();
+                }, 600);
+            }, 500);
+        }
+
+        // ==================== Stage 2: 数据同步 ====================
+        function initSyncNodes() {
+            setTimeout(() => {
+                document.querySelectorAll('.sync-node').forEach((node, i) => {
+                    setTimeout(() => {
+                        node.classList.add('visible');
+                        createExplosion(node.offsetLeft + 60, node.offsetTop + 60, '#0f0', 5, 5);
+                        playSound('sync');
+                    }, i * 200);
+                });
+            }, 300);
+        }
+
+        function syncData(element, date) {
+            if (element.classList.contains('synced')) return;
+            
+            playSound('sync');
+            element.classList.add('synced');
+            syncedNodes++;
+            
+            if (syncedNodes > 1) {
+                const prevNode = document.querySelectorAll('.sync-node.synced')[syncedNodes - 2];
+                const line = document.createElement('div');
+                line.className = 'sync-progress';
+                line.style.left = (element.offsetLeft + 60) + 'px';
+                const topPos = Math.min(element.offsetTop, prevNode.offsetTop) + 60;
+                line.style.top = topPos + 'px';
+                line.style.height = Math.abs(element.offsetTop - prevNode.offsetTop) + 'px';
+                document.querySelector('.sync-interface').appendChild(line);
+                
+                setTimeout(() => {
+                    line.style.opacity = '1';
+                }, 10);
+            }
+            
+            document.getElementById('syncStatus').textContent = `同步进度... (${syncedNodes}/8)`;
+            
+            if (syncedNodes === 8) {
+                document.getElementById('syncStatus').textContent = '同步完成！进入下一阶段...';
+                document.getElementById('syncStatus').classList.add('complete');
+                playSound('complete');
+                
+                for(let i = 0; i < 20; i++) {
+                    setTimeout(() => {
+                        createExplosion(
+                            Math.random() * window.innerWidth,
+                            Math.random() * window.innerHeight,
+                            ['#0f0', '#ff0', '#0ff'][Math.floor(Math.random() * 3)],
+                            10,
+                            8
+                        );
+                    }, i * 100);
+                }
+                
+                setTimeout(() => {
+                    document.getElementById('stage-2').classList.add('stage-transition');
+                    setTimeout(() => {
+                        document.getElementById('stage-2').classList.remove('active', 'stage-transition');
+                        document.getElementById('stage-3').classList.add('active');
+                        stage = 3;
+                    }, 600);
+                }, 1500);
+            }
+            
+            createExplosion(element.offsetLeft + 60, element.offsetTop + 60, '#0f0', 8, 6);
+            screenShake(4);
+        }
+
+        // ==================== Stage 3: 协议选择 ====================
+        function toggleProtocol(element) {
+            initAudio();
+            
+            // 终极修复：使用classList.toggle和dataset来管理状态
+            const checkbox = element.querySelector('input');
+            const isChecked = element.classList.toggle('checked');
+            element.dataset.checked = isChecked;
+            
+            // 同步checkbox的显示状态（仅用于视觉）
+            checkbox.checked = isChecked;
+            
+            if (isChecked) {
+                requiredProtocols++;
+                createExplosion(element.offsetLeft + 30, element.offsetTop + 30, '#0f0', 5, 4);
+                playSound('click');
+            } else {
+                requiredProtocols--;
+                playSound('error');
+            }
+            
+            const executeBtn = document.getElementById('executeBtn');
+            if (requiredProtocols === 4) {
+                executeBtn.classList.add('active');
+                executeBtn.disabled = false;
+            } else {
+                executeBtn.classList.remove('active');
+                executeBtn.disabled = true;
+            }
+            
+            screenShake(2);
+        }
+
+        function executeUpgrade() {
+            playSound('success');
+            
+            const btn = document.getElementById('executeBtn');
+            btn.textContent = 'EXECUTING...';
+            btn.disabled = true;
+            
+            for(let i = 0; i < 10; i++) {
+                setTimeout(() => {
+                    createExplosion(
+                        Math.random() * window.innerWidth,
+                        Math.random() * window.innerHeight,
+                        ['#0f0', '#ff0', '#0ff', '#ffa500', '#f0f'][Math.floor(Math.random() * 5)],
+                        15,
+                        12
+                    );
+                    screenShake(6);
+                    if (i % 3 === 0) rgbGlitch();
+                }, i * 120);
+            }
+            
+            setTimeout(() => {
+                document.getElementById('stage-3').classList.add('stage-transition');
+                setTimeout(() => {
+                    document.getElementById('stage-3').classList.remove('active', 'stage-transition');
+                    document.getElementById('stage-4').classList.add('active');
+                    stage = 4;
+                    updateStatus();
+                    showCertificateButton();
+                }, 600);
+            }, 1500);
+        }
+
+        // ==================== Stage 4: 状态监控 ====================
+        function updateStatus() {
+            const status = requiredProtocols === 4 ? 'ESTABLISHED' : 'MAINTAINED';
+            
+            setTimeout(() => {
+                document.getElementById('connStatus').textContent = status;
+                document.querySelectorAll('.status-panel').forEach((panel, i) => {
+                    setTimeout(() => {
+                        panel.classList.add('glitch');
+                        setTimeout(() => {
+                            panel.classList.remove('glitch');
+                            panel.querySelector('.panel-content').classList.add('upgraded');
+                        }, 300);
+                        playSound('success');
+                    }, i * 200);
+                });
+            }, 500);
+            
+            const celebration = setInterval(() => {
+                createExplosion(
+                    Math.random() * window.innerWidth,
+                    Math.random() * window.innerHeight,
+                    `hsl(${Math.random() * 360}, 70%, 60%)`,
+                    8,
+                    10
+                );
+            }, 300);
+            
+            setTimeout(() => clearInterval(celebration), 5000);
+        }
+
+        // ==================== Stage 4 新增互动功能 ====================
+        function boostHeartRate() {
+            heartRate = Math.min(200, heartRate + 10);
+            document.getElementById('heartbeatSync').textContent = heartRate + '%';
+            document.getElementById('heartbeatSync').style.color = heartRate > 180 ? '#f00' : '#0f0';
+            document.getElementById('heartbeatSync').style.textShadow = heartRate > 180 ? '0 0 30px #f00' : '0 0 10px #0f0';
+            
+            createExplosion(
+                window.innerWidth - 80 + Math.random() * 50,
+                50 + Math.random() * 30,
+                heartRate > 180 ? '#f00' : '#0f0',
+                5,
+                5
+            );
+            playSound('heartbeat');
+        }
+
+        function showCertificateButton() {
+            setTimeout(() => {
+                document.getElementById('certBtn').classList.add('visible');
+            }, 2000);
+        }
+
+        function generateCertificate() {
+            playSound('complete');
+            const certContent = `╔════════════════════════════════════════╗
+║      网络心跳协议绑定证书 v3.0         ║
+╠════════════════════════════════════════╣
+║ 协议状态: ${requiredProtocols === 4 ? '★已绑定★' : '等待中'}          ║
+║ 心跳频率: ${heartRate}%                ║
+║ 同步节点: 8/8                          ║
+║ 协议条款: 4/4                          ║
+║ 绑定时间: ${new Date().toLocaleString()} ║
+║                                        ║
+║  此证书证明两颗心已成功建立            ║
+║  量子纠缠态连接，永不分离              ║
+╚════════════════════════════════════════╝
+`;
+            
+            const blob = new Blob([certContent], { type: 'text/plain;charset=utf-8' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = '心跳协议证书.txt';
+            a.click();
+            URL.revokeObjectURL(url);
+            
+            for(let i = 0; i < 15; i++) {
+                setTimeout(() => {
+                    createExplosion(
+                        Math.random() * window.innerWidth,
+                        Math.random() * window.innerHeight,
+                        '#0ff',
+                        10,
+                        8
+                    );
+                }, i * 100);
+            }
+        }
+
+        function panelDetail(type) {
+            const details = {
+                conn: '连接已加密，使用心跳同步密钥\n协议版本: TCP + UDP + LOVE',
+                signal: '信号强度: ∞ dB (超越物理限制)\n接收器: 24小时在线',
+                heartbeat: `实时心率: ${heartRate} bpm (同步中)\n点击右上角监测器可加速`,
+                memory: '已分配: 100% 专属内存空间\n保护状态: 不可被其他进程访问'
+            };
+            alert(`[详细信息]\n\n${details[type] || '未知面板'}`);
+        }
+
+        function showSecret() {
+            alert('彩蛋指令: 使用方向键输入 ↑↑↓↓←→←→ 触发隐藏协议\n\n提示: 在键盘上按顺序输入');
+        }
+
+        // 监听键盘输入彩蛋
+        document.addEventListener('keydown', (e) => {
+            konamiCode.push(e.key);
+            if (konamiCode.length > secretPattern.length) {
+                konamiCode.shift();
+            }
+            if (konamiCode.join(',') === secretPattern.join(',')) {
+                playSound('complete');
+                alert('🎉 隐藏协议激活！\n\n[SECRET_MODE] 无限甜蜜模式已开启\n- 心跳频率解锁上限\n- 特效强度翻倍\n- 糖分超标警告!');
+                
+                for(let i = 0; i < 30; i++) {
+                    setTimeout(() => {
+                        createExplosion(
+                            window.innerWidth/2 + (Math.random() - 0.5) * 400,
+                            window.innerHeight/2 + (Math.random() - 0.5) * 300,
+                            ['#ff1493', '#ff69b4', '#ffb6c1'][i % 3],
+                            20,
+                            15
+                        );
+                    }, i * 80);
+                }
+                
+                document.body.style.filter = 'hue-rotate(300deg) saturate(3) brightness(1.2)';
+                setTimeout(() => {
+                    document.body.style.filter = '';
+                }, 5000);
+            }
+        });
+
+        function resetProtocol() {
+            playSound('error');
+            setTimeout(() => {
+                location.reload();
+            }, 300);
+        }
+
+        // ==================== Matrix背景 ====================
+        const canvas = document.getElementById('matrix-bg');
+        const ctx = canvas.getContext('2d');
+        let matrixInterval;
+
+        function initMatrix() {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+            const cols = Math.floor(canvas.width / 20);
+            const drops = Array(cols).fill(1);
+            const chars = "01你我网络数据连接心跳协议代码";
+
+            function draw() {
+                ctx.fillStyle = 'rgba(0, 0, 0, 0.04)';
+                ctx.fillRect(0, 0, canvas.width, canvas.height);
+                ctx.fillStyle = '#0f0';
+                ctx.font = '15px monospace';
+
+                drops.forEach((y, i) => {
+                    const text = chars[Math.floor(Math.random() * chars.length)];
+                    ctx.fillText(text, i * 20, y * 20);
+                    if (y * 20 > canvas.height || Math.random() > 0.98) drops[i] = 0;
+                    drops[i]++;
+                });
+            }
+
+            return setInterval(draw, 50);
+        }
+
+        window.addEventListener('load', () => {
+            matrixInterval = initMatrix();
+        });
+
+        window.addEventListener('resize', () => {
+            if (matrixInterval) {
+                clearInterval(matrixInterval);
+                matrixInterval = initMatrix();
+            }
+        });
+
+        // 鼠标轨迹
+        document.addEventListener('mousemove', (e) => {
+            if (Math.random() > 0.95) {
+                createExplosion(e.clientX, e.clientY, '#0f0', 3, 3);
+            }
+        });
+    </script>
+</body>
+</html>
